@@ -30,6 +30,7 @@ import {
 import type { HumanProfile, ProductCategory, ProductComponentLine, ProductLightToolLine, ProductMachineLine, ProductPackagingLine, ProductSupplyLine } from '../../types'
 import { categoriaDe } from './categoria'
 import { analisarLevesCompartilhados, hourlyRateForProfile, useProduct, useSettingsDoc } from './data'
+import { calcularQuebraDeCusto } from './costBreakdown'
 import { computePricing } from './pricing'
 import { productFormSchema, type ProductFormValues } from './schema'
 import { PricingBreakdown } from './components/PricingBreakdown'
@@ -263,7 +264,20 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
       marketplace,
       desiredNetValue: values.desiredNetValue ?? null,
     })
-    return { supplyLines, componentLines, packagingLines, machineLines, directLightToolLines, finalHumanTimeHours, finalHumanHourlyRate: hourlyRate, directCost, marketplace, pricing, sharedLightTools }
+    // Decomposição do custo direto para o painel lateral: material
+    // (componentes + insumos + ativos pesados), depreciação (materiais leves),
+    // embalagem e mão de obra (componentes + acabamento final).
+    const breakdown = calcularQuebraDeCusto({
+      components: componentLines,
+      packaging: packagingLines,
+      supplies: supplyLines,
+      machineAssets: machineLines,
+      lightTools: directLightToolLines,
+      finalHumanCost: finalHumanTimeHours * hourlyRate,
+      lightToolDeduction: sharedLightTools.deduction,
+      componentsById,
+    })
+    return { supplyLines, componentLines, packagingLines, machineLines, directLightToolLines, finalHumanTimeHours, finalHumanHourlyRate: hourlyRate, directCost, marketplace, pricing, sharedLightTools, breakdown }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values, componentsById, lightToolsById, suppliesById, heavyAssetsById, settings, marketplaces, savedFinalHumanHourlyRate])
 
@@ -944,6 +958,7 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
                     pricing={live.pricing}
                     directCost={live.directCost}
                     hasMarketplace={!!live.marketplace}
+                    breakdown={live.breakdown}
                   />
                 </div>
               </Card>

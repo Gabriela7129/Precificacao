@@ -24,6 +24,7 @@ import {
 } from '../../services/firestore'
 import type { ProductComponentLine, ProductLightToolLine, ProductMachineLine, ProductPackagingLine, ProductSupplyLine } from '../../types'
 import { analisarLevesCompartilhados, hourlyRateForProfile, useProduct, useProductVersions, useSettingsDoc } from './data'
+import { calcularQuebraDeCusto } from './costBreakdown'
 import { computePricing } from './pricing'
 import { PricingBreakdown } from './components/PricingBreakdown'
 
@@ -277,6 +278,20 @@ export function ProdutoDetalhePage() {
     humanCost = Math.max(product.directCost - suppliesCost - componentsCost - packagingCost - machineCost - directLightCost + lightToolDeduction, 0)
   }
   const profileLabel = product.finalHumanProfile === 'creative' ? 'Criativa' : 'Operacional'
+
+  // Decomposição do custo direto para o painel lateral: material (componentes +
+  // insumos + ativos pesados), depreciação (materiais leves), embalagem e mão
+  // de obra (componentes + acabamento final).
+  const breakdown = calcularQuebraDeCusto({
+    components: product.components,
+    packaging: product.packaging,
+    supplies: product.supplies ?? [],
+    machineAssets: product.machineAssets ?? [],
+    lightTools: product.lightTools ?? [],
+    finalHumanCost: humanCost,
+    lightToolDeduction: product.lightToolDeduction ?? 0,
+    componentsById,
+  })
 
   return (
     <div>
@@ -543,6 +558,7 @@ export function ProdutoDetalhePage() {
                   pricing={pricing}
                   directCost={product.directCost}
                   hasMarketplace={!!marketplace}
+                  breakdown={breakdown}
                 />
               )}
               {product.desiredNetValue != null && (

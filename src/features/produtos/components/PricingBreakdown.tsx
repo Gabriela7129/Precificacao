@@ -1,11 +1,14 @@
 import { formatBRL } from '../../../lib/format'
 import { formatPercent } from '../../../lib/format'
 import type { PricingResult } from '../pricing'
+import type { CostBreakdown } from '../costBreakdown'
 
 export interface PricingBreakdownProps {
   pricing: PricingResult
   directCost: number
   hasMarketplace: boolean
+  /** Decomposição do custo direto (material/depreciação/embalagem/mão de obra). */
+  breakdown?: CostBreakdown | null
 }
 
 /**
@@ -22,17 +25,47 @@ export interface PricingBreakdownProps {
  * Taxa por valor: com faixas, nota indicando a faixa usada; se o preço de
  * venda não cair em nenhuma faixa, aviso abaixo do preço de venda com a taxa
  * efetivamente utilizada.
+ *
+ * Decomposição do custo direto (quando `breakdown` é fornecido):
+ * Custo do material (componentes + insumos + ativos pesados), Depreciação
+ * (materiais leves − dedução de compartilhamento), Embalagem e Mão de obra
+ * (componentes + acabamento final); a soma fecha com o custo direto.
  */
-export function PricingBreakdown({ pricing, directCost, hasMarketplace }: PricingBreakdownProps) {
+export function PricingBreakdown({ pricing, directCost, hasMarketplace, breakdown }: PricingBreakdownProps) {
   return (
     <div className="border-t border-rose-100 pt-4 space-y-2 text-sm">
-      <div className="flex justify-between">
-        <span className="text-gray-600">Custo direto</span>
-        <span className="font-medium text-gray-900">{formatBRL(directCost)}</span>
-      </div>
+      {breakdown ? (
+        <>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Custo do material</span>
+            <span className="font-medium text-gray-900">{formatBRL(breakdown.custoMaterial)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Depreciação</span>
+            <span className="font-medium text-gray-900">{formatBRL(breakdown.depreciacao)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Embalagem</span>
+            <span className="font-medium text-gray-900">{formatBRL(breakdown.embalagem)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Mão de obra</span>
+            <span className="font-medium text-gray-900">{formatBRL(breakdown.maoDeObra)}</span>
+          </div>
+          <div className="flex justify-between border-t border-rose-100 pt-2">
+            <span className="font-medium text-gray-900">Custo direto</span>
+            <span className="font-semibold text-gray-900">{formatBRL(breakdown.total)}</span>
+          </div>
+        </>
+      ) : (
+        <div className="flex justify-between">
+          <span className="text-gray-600">Custo direto</span>
+          <span className="font-medium text-gray-900">{formatBRL(directCost)}</span>
+        </div>
+      )}
       <div>
         <div className="flex justify-between">
-          <span className="text-gray-600">Margem</span>
+          <span className="text-gray-600">Margem de lucro</span>
           <span className="font-medium text-gray-900">{formatBRL(pricing.margemValor)}</span>
         </div>
         {pricing.modoReverso && (
