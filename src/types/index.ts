@@ -187,15 +187,28 @@ export interface SemiFinishedComponent {
   machineAssets: ComponentMachineLine[]
   /** Lista de materiais leves utilizados neste componente. */
   lightTools: ComponentLightToolLine[]
+  /**
+   * Legado/perfil dominante. Documentos novos gravam o perfil com mais tempo;
+   * a divisão real fica em `operationalTimeHours`/`creativeTimeHours`.
+   */
   humanProfile: HumanProfile
-  /** Tempo de mão de obra em horas. */
+  /** Tempo de mão de obra TOTAL em horas (operacional + criativa). */
   humanTimeHours: number
+  /**
+   * Divisão do tempo de mão de obra por perfil (horas). Documentos legados
+   * não têm — derivar de `humanProfile` + `humanTimeHours`.
+   */
+  operationalTimeHours?: number
+  creativeTimeHours?: number
   /**
    * Snapshot do valor-hora da mão de obra na data da composição (F1:
    * integridade histórica). Documentos legados não têm — nesse caso o valor
    * hora das settings é usado como fallback.
    */
   humanHourlyRate?: number
+  /** F1: snapshots do valor-hora por perfil (documentos novos). */
+  operationalHourlyRate?: number
+  creativeHourlyRate?: number
   /** Custo unitário calculado (snapshot). */
   unitCost: number
   version: number
@@ -262,14 +275,26 @@ export interface Product {
   machineAssets?: ProductMachineLine[]
   /** Materiais leves diretos no produto (custo fixo; entram na dedução de repetição). */
   lightTools?: ProductLightToolLine[]
+  /** Tempo de mão de obra TOTAL do acabamento final, em horas (operacional + criativa). */
   finalHumanTimeHours: number
+  /** Legado/perfil dominante. A divisão real fica em finalOperational/CreativeTimeHours. */
   finalHumanProfile: HumanProfile
+  /**
+   * Divisão do tempo do acabamento final por perfil (horas). Documentos
+   * legados não têm — derivar de `finalHumanProfile` + `finalHumanTimeHours`.
+   */
+  finalOperationalTimeHours?: number
+  finalCreativeTimeHours?: number
   /**
    * Snapshot do valor-hora do acabamento final na data da montagem (F1:
    * integridade histórica). Documentos legados não têm — nesse caso o valor
-   * hora das settings é usado como fallback.
+   * hora das settings é usado como fallback. Em documentos novos é o valor
+   * MESCLADO (custo total ÷ horas totais).
    */
   finalHumanHourlyRate?: number
+  /** F1: snapshots do valor-hora por perfil (documentos novos). */
+  finalOperationalHourlyRate?: number
+  finalCreativeHourlyRate?: number
   directCost: number
   /** Dedução dos materiais leves compartilhados entre componentes/embalagens (contados 1×). */
   lightToolDeduction?: number

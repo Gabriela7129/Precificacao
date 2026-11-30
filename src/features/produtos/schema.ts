@@ -60,11 +60,14 @@ export const productFormSchema = z.object({
       costSnapshot: z.number().nullable(),
     }),
   ),
-  /** Tempo de acabamento final, em MINUTOS na UI. */
-  finalHumanTimeMinutes: z
+  /** Tempo do acabamento final OPERACIONAL, em MINUTOS na UI. */
+  finalOperationalTimeMinutes: z
     .number({ invalid_type_error: 'Obrigatório' })
     .min(0, 'Informe zero ou mais'),
-  finalHumanProfile: z.enum(['operational', 'creative']),
+  /** Tempo do acabamento final CRIATIVO, em MINUTOS na UI. */
+  finalCreativeTimeMinutes: z
+    .number({ invalid_type_error: 'Obrigatório' })
+    .min(0, 'Informe zero ou mais'),
   profitMargin: z.number().min(0, 'Informe zero ou mais').nullable(),
   /** '' = nenhum marketplace selecionado. */
   marketplaceId: z.string(),

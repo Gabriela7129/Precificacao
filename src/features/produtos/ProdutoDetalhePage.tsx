@@ -10,6 +10,7 @@ import { FieldLabel, Select } from '../../components/ui/Input'
 import { PercentInput } from '../../components/ui/PercentInput'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { productDirectCost } from '../../lib/calculations'
+import { blendedHourlyRate, dominantHumanProfile, productFinalHumanSplit } from '../../lib/humanTime'
 import { hasFeeTiers } from '../../lib/marketplaceTiers'
 import { formatBRL, formatDate, formatMinutes, formatPercent } from '../../lib/format'
 import {
@@ -158,15 +159,22 @@ export function ProdutoDetalhePage() {
         lightToolsById,
         newDirectLightToolLines,
       )
-      const hourlyRate = hourlyRateForProfile(settings, product.finalHumanProfile)
+      // Reavaliar usa os valores-hora de HOJE (settings) para cada perfil.
+      const reavaliarSplit = productFinalHumanSplit(product)
+      const opRate = hourlyRateForProfile(settings, 'operational')
+      const crRate = hourlyRateForProfile(settings, 'creative')
+      const finalTotalHours = reavaliarSplit.operationalHours + reavaliarSplit.creativeHours
+      const finalCost =
+        reavaliarSplit.operationalHours * opRate + reavaliarSplit.creativeHours * crRate
+      const blendedRate = blendedHourlyRate(finalCost, finalTotalHours, opRate)
       const directCost = productDirectCost({
         components: newComponentLines,
         packaging: newPackagingLines,
         supplies: newSupplyLines,
         machineAssets: newMachineLines,
         lightTools: newDirectLightToolLines,
-        finalHumanTimeHours: product.finalHumanTimeHours,
-        finalHumanHourlyRate: hourlyRate,
+        finalHumanTimeHours: finalTotalHours,
+        finalHumanHourlyRate: blendedRate,
         lightToolDeduction: newShared.deduction,
       })
       const newPricing = computePricing({
@@ -181,14 +189,19 @@ export function ProdutoDetalhePage() {
       await updateProduct(wsId, product.id, { isArchived: true })
       const newId = await createProduct(wsId, {
         name: product.name,
+        category: product.category ?? 'outros',
         supplies: newSupplyLines,
         components: newComponentLines,
         packaging: newPackagingLines,
         machineAssets: newMachineLines,
         lightTools: newDirectLightToolLines,
-        finalHumanTimeHours: product.finalHumanTimeHours,
-        finalHumanProfile: product.finalHumanProfile,
-        finalHumanHourlyRate: hourlyRate,
+        finalHumanTimeHours: finalTotalHours,
+        finalHumanProfile: dominantHumanProfile(reavaliarSplit.operationalHours, reavaliarSplit.creativeHours),
+        finalHumanHourlyRate: blendedRate,
+        finalOperationalTimeHours: reavaliarSplit.operationalHours,
+        finalCreativeTimeHours: reavaliarSplit.creativeHours,
+        finalOperationalHourlyRate: opRate,
+        finalCreativeHourlyRate: crRate,
         directCost,
         lightToolDeduction: newShared.deduction,
         profitMargin: product.profitMargin,
@@ -278,6 +291,20 @@ export function ProdutoDetalhePage() {
     humanCost = Math.max(product.directCost - suppliesCost - componentsCost - packagingCost - machineCost - directLightCost + lightToolDeduction, 0)
   }
   const profileLabel = product.finalHumanProfile === 'creative' ? 'Criativa' : 'Operacional'
+  // Exibição do acabamento final: mostra os dois tempos quando divididos
+  // (documentos novos) ou o tempo do perfil (legados).
+  const finalSplit = productFinalHumanSplit(product)
+  const tempoLabel =
+    [
+      finalSplit.operationalHours > 0
+        ? `Operacional · ${formatMinutes(Math.round(finalSplit.operationalHours * 60))}`
+        : null,
+      finalSplit.creativeHours > 0
+        ? `Criativa · ${formatMinutes(Math.round(finalSplit.creativeHours * 60))}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' + ') || `${profileLabel} · ${formatMinutes(Math.round(product.finalHumanTimeHours * 60))}`
 
   // Decomposição do custo direto para o painel lateral: material (componentes +
   // insumos + ativos pesados), depreciação (materiais leves), embalagem e mão
@@ -483,7 +510,7 @@ export function ProdutoDetalhePage() {
                 <div>
                   <p className="font-medium text-gray-900 text-sm">Acabamento final</p>
                   <p className="text-xs text-gray-500">
-                    {profileLabel} · {formatMinutes(Math.round(product.finalHumanTimeHours * 60))}
+                    {tempoLabel}
                   </p>
                 </div>
                 <span className="font-medium text-gray-900 text-sm">{formatBRL(humanCost)}</span>

@@ -148,7 +148,7 @@ novo custo médio = (estoque atual × custo médio atual + quantidade comprada �
 #### Composição
 - Lista de insumos do Módulo 3 com quantidade exata.
 - Tempo de máquina (seleciona ativo do Módulo 2).
-- Tempo humano (seleciona perfil Operacional ou Criativo).
+- Tempo humano: dois tempos independentes — Operacional e Criativo — cada um multiplicado pelo seu valor-hora. O custo de mão de obra = (tempo operacional × hora operacional) + (tempo criativo × hora criativa).
 
 #### Cálculo
 ```
@@ -167,7 +167,7 @@ custo unitário = Σ(insumos × quantidade × custo médio)
 #### Montagem
 - Seleção de componentes semi-acabados com quantidade.
 - Embalagem: insumos avulsos do estoque.
-- Acabamento: tempo humano final (montagem/limpeza) com perfil Operacional ou Criativo.
+- Acabamento: tempo humano final (montagem/limpeza) com dois tempos independentes — Operacional e Criativo — cada um pelo seu valor-hora.
 
 #### Precificação
 - Exibição do custo total direto.

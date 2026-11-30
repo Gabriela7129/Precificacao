@@ -16,6 +16,7 @@ import {
   useSupplies,
 } from '../../services/firestore'
 import { componentUnitCost } from '../../lib/calculations'
+import { blendedHourlyRate, componentHumanSplit, dominantHumanProfile } from '../../lib/humanTime'
 import type {
   ComponentLightToolLine,
   ComponentMachineLine,
@@ -81,13 +82,17 @@ export interface ComposicaoCustoInput {
   machineAssets: { assetId: string; timeMinutes: number; costPerHourSnapshot?: number | null }[]
   /** Lista de materiais leves — custo fixo = manutenção mensal (mesma regra de snapshot). */
   lightTools: { toolId: string; costPerHourSnapshot?: number | null }[]
-  humanProfile: HumanProfile
-  humanTimeMinutes: number
+  /** Tempo de mão de obra OPERACIONAL em minutos (UI). */
+  operationalTimeMinutes: number
+  /** Tempo de mão de obra CRIATIVA em minutos (UI). */
+  creativeTimeMinutes: number
   /**
-   * F1: snapshot do valor-hora salvo no documento (edição). `null`/ausente
-   * (criação, legado ou perfil trocado) resolve para o valor hora das settings.
+   * F1: snapshot do valor-hora OPERACIONAL salvo no documento (edição).
+   * `null`/ausente (criação, legado ou perfil novo) resolve para as settings.
    */
-  humanHourlyRate?: number | null
+  operationalHourlyRate?: number | null
+  /** F1: snapshot do valor-hora CRIATIVO salvo no documento (edição). */
+  creativeHourlyRate?: number | null
 }
 
 export interface ComposicaoCusto {
@@ -98,11 +103,21 @@ export interface ComposicaoCusto {
   suppliesCost: number
   machineCost: number
   lightToolCost: number
+  /** Custo de mão de obra = operacional × valor op. + criativa × valor cr. */
   humanCost: number
   unitCost: number
+  /** Tempo TOTAL de mão de obra em horas (campo legado/compatibilidade). */
   humanTimeHours: number
-  /** Valor-hora efetivamente usado (snapshot preservado ou settings) — persistir. */
+  /** Valor-hora MESCLADO (custo total ÷ horas totais) — campo legado. */
   humanHourlyRate: number
+  /** Perfil dominante (campo legado). */
+  humanProfile: HumanProfile
+  /** Divisão por perfil — persistir nos campos novos. */
+  operationalTimeHours: number
+  creativeTimeHours: number
+  /** Valores-hora efetivamente usados (snapshot preservado ou settings). */
+  operationalHourlyRate: number
+  creativeHourlyRate: number
 }
 
 /**
@@ -121,15 +136,15 @@ export function calcularCustoComposicao(
   lightTools: WithId<LightTool>[],
   settings: WithId<WorkspaceSettings> | null,
 ): ComposicaoCusto {
-  const humanTimeHours = input.humanTimeMinutes / 60
+  // Mão de obra dividida por perfil: cada tempo usa o seu valor-hora.
+  const operationalTimeHours = input.operationalTimeMinutes / 60
+  const creativeTimeHours = input.creativeTimeMinutes / 60
+  const humanTimeHours = operationalTimeHours + creativeTimeHours
 
-  const settingsHourlyRate =
-    input.humanProfile === 'creative'
-      ? (settings?.hourlyCreative ?? 0)
-      : (settings?.hourlyOperational ?? 0)
-  // F1: preserva o valor-hora da composição; fallback (criação/legado sem
-  // snapshot) usa as settings atuais.
-  const humanHourlyRate = input.humanHourlyRate ?? settingsHourlyRate
+  // F1: preserva o valor-hora de cada perfil salvo na composição; fallback
+  // (criação, legado ou perfil usado pela 1ª vez) usa as settings atuais.
+  const operationalHourlyRate = input.operationalHourlyRate ?? (settings?.hourlyOperational ?? 0)
+  const creativeHourlyRate = input.creativeHourlyRate ?? (settings?.hourlyCreative ?? 0)
 
   // F1: snapshot preservado na edição; linha nova usa o custo médio atual.
   const lines: ComponentSupplyLine[] = input.supplies
@@ -172,7 +187,12 @@ export function calcularCustoComposicao(
     0,
   )
   const lightToolCost = lightToolLines.reduce((sum, l) => sum + l.costPerHourSnapshot, 0)
-  const humanCost = humanTimeHours * humanHourlyRate
+  const humanCost =
+    operationalTimeHours * operationalHourlyRate + creativeTimeHours * creativeHourlyRate
+  // Campos legados/compatibilidade: tempo TOTAL e valor-hora MESCLADO —
+  // mantém o invariante humanTimeHours × humanHourlyRate = humanCost.
+  const humanHourlyRate = blendedHourlyRate(humanCost, humanTimeHours, operationalHourlyRate)
+  const humanProfile = dominantHumanProfile(operationalTimeHours, creativeTimeHours)
 
   const unitCost = componentUnitCost({
     supplies: lines,
@@ -189,7 +209,7 @@ export function calcularCustoComposicao(
     humanHourlyRate,
   })
 
-  return { lines, machineLines, lightToolLines, suppliesCost, machineCost, lightToolCost, humanCost, unitCost, humanTimeHours, humanHourlyRate }
+  return { lines, machineLines, lightToolLines, suppliesCost, machineCost, lightToolCost, humanCost, unitCost, humanTimeHours, humanHourlyRate, humanProfile, operationalTimeHours, creativeTimeHours, operationalHourlyRate, creativeHourlyRate }
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +225,15 @@ export async function duplicarComponente(
   wsId: string,
   origem: WithId<SemiFinishedComponent>,
 ): Promise<string> {
+  const split = componentHumanSplit(origem)
+  // F1: preserva os valores-hora por perfil. Legado (sem split de valores)
+  // herda humanHourlyRate no perfil que tem tempo.
+  const opRate =
+    origem.operationalHourlyRate ??
+    (split.operationalHours > 0 ? origem.humanHourlyRate : undefined)
+  const crRate =
+    origem.creativeHourlyRate ??
+    (split.creativeHours > 0 ? origem.humanHourlyRate : undefined)
   return createComponent(wsId, {
     name: `${origem.name} (cópia)`,
     isPackaging: origem.isPackaging ?? false,
@@ -213,7 +242,11 @@ export async function duplicarComponente(
     lightTools: (origem.lightTools ?? []).map((l) => ({ ...l })),
     humanTimeHours: origem.humanTimeHours,
     humanProfile: origem.humanProfile,
+    operationalTimeHours: split.operationalHours,
+    creativeTimeHours: split.creativeHours,
     ...(origem.humanHourlyRate != null ? { humanHourlyRate: origem.humanHourlyRate } : {}),
+    ...(opRate != null ? { operationalHourlyRate: opRate } : {}),
+    ...(crRate != null ? { creativeHourlyRate: crRate } : {}),
     unitCost: origem.unitCost,
     version: 1,
     isArchived: false,
@@ -240,13 +273,14 @@ export async function reavaliarComponente(
   // F1: Reavaliar é a única porta que ignora snapshots — sem passar os
   // snapshots salvos, tudo resolve para os custos de HOJE (comportamento
   // previsto no documento de requisitos §5).
+  const split = componentHumanSplit(atual)
   const custo = calcularCustoComposicao(
     {
       supplies: (atual.supplies ?? []).map((l) => ({ supplyId: l.supplyId, quantity: l.quantity })),
       machineAssets: (atual.machineAssets ?? []).map((l) => ({ assetId: l.assetId, timeMinutes: l.timeMinutes })),
       lightTools: (atual.lightTools ?? []).map((l) => ({ toolId: l.toolId })),
-      humanProfile: atual.humanProfile,
-      humanTimeMinutes: atual.humanTimeHours * 60,
+      operationalTimeMinutes: split.operationalHours * 60,
+      creativeTimeMinutes: split.creativeHours * 60,
     },
     supplies,
     heavyAssets,
@@ -262,8 +296,12 @@ export async function reavaliarComponente(
     machineAssets: custo.machineLines,
     lightTools: custo.lightToolLines,
     humanTimeHours: custo.humanTimeHours,
-    humanProfile: atual.humanProfile,
+    humanProfile: custo.humanProfile,
     humanHourlyRate: custo.humanHourlyRate,
+    operationalTimeHours: custo.operationalTimeHours,
+    creativeTimeHours: custo.creativeTimeHours,
+    operationalHourlyRate: custo.operationalHourlyRate,
+    creativeHourlyRate: custo.creativeHourlyRate,
     unitCost: custo.unitCost,
     version: atual.version + 1,
     isArchived: false,

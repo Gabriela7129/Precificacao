@@ -27,10 +27,10 @@ import {
   FieldHint,
   FieldLabel,
   Input,
-  SegmentedControl,
   SelectSearchable,
 } from '../../components/ui'
 import { formatBRL } from '../../lib/format'
+import { componentHumanSplit, savedRateForProfile } from '../../lib/humanTime'
 import {
   createComponent,
   updateComponent,
@@ -73,8 +73,12 @@ const componentFormSchema = z.object({
   supplies: z.array(supplyLineSchema),
   machineAssets: z.array(machineLineSchema),
   lightTools: z.array(lightToolLineSchema),
-  humanProfile: z.enum(['operational', 'creative']),
-  humanTimeMinutes: z.coerce
+  /** Tempo de mão de obra OPERACIONAL, em minutos (UI). */
+  operationalTimeMinutes: z.coerce
+    .number({ invalid_type_error: 'Obrigatório' })
+    .min(0, 'Não pode ser negativo'),
+  /** Tempo de mão de obra CRIATIVA, em minutos (UI). */
+  creativeTimeMinutes: z.coerce
     .number({ invalid_type_error: 'Obrigatório' })
     .min(0, 'Não pode ser negativo'),
 })
@@ -187,8 +191,8 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
             toolId: l.toolId,
             costPerHourSnapshot: l.costPerHourSnapshot ?? null,
           })),
-          humanProfile: componente.humanProfile,
-          humanTimeMinutes: Math.round(componente.humanTimeHours * 60),
+          operationalTimeMinutes: Math.round(componentHumanSplit(componente).operationalHours * 60),
+          creativeTimeMinutes: Math.round(componentHumanSplit(componente).creativeHours * 60),
         }
       : {
           name: '',
@@ -196,8 +200,8 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
           supplies: [],
           machineAssets: [],
           lightTools: [],
-          humanProfile: 'operational',
-          humanTimeMinutes: 0,
+          operationalTimeMinutes: 0,
+          creativeTimeMinutes: 0,
         },
   })
 
@@ -206,12 +210,15 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
   const { fields: lightToolFields, append: appendLightTool, remove: removeLightTool } = useFieldArray({ control, name: 'lightTools' })
   const values = watch()
 
-  // F1: na edição, o valor-hora salvo é preservado; trocar o perfil de mão de
-  // obra resolve para o valor hora atual das settings.
-  const savedHumanHourlyRate =
-    isEdit && values.humanProfile === componente.humanProfile
-      ? (componente.humanHourlyRate ?? null)
-      : null
+  // F1: na edição, os valores-hora salvos por perfil são preservados;
+  // documento legado tem um único valor-hora, do perfil gravado. Sem
+  // snapshot (criação/perfil novo) resolve para as settings atuais.
+  const savedOperationalRate = isEdit
+    ? savedRateForProfile('operational', componente.operationalHourlyRate, componente.humanProfile, componente.humanHourlyRate)
+    : null
+  const savedCreativeRate = isEdit
+    ? savedRateForProfile('creative', componente.creativeHourlyRate, componente.humanProfile, componente.humanHourlyRate)
+    : null
 
   // Recálculo ao vivo do painel de custo. F1: snapshots salvos são preservados
   // (edição); linhas novas/entidades trocadas usam os custos atuais.
@@ -231,17 +238,16 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
         toolId: l?.toolId ?? '',
         costPerHourSnapshot: l?.costPerHourSnapshot ?? null,
       })),
-      humanProfile: values.humanProfile ?? 'operational',
-      humanTimeMinutes: Number(values.humanTimeMinutes) || 0,
-      humanHourlyRate: savedHumanHourlyRate,
+      operationalTimeMinutes: Number(values.operationalTimeMinutes) || 0,
+      creativeTimeMinutes: Number(values.creativeTimeMinutes) || 0,
+      operationalHourlyRate: savedOperationalRate,
+      creativeHourlyRate: savedCreativeRate,
     },
     supplies,
     heavyAssets,
     lightTools,
     settings,
   )
-
-  const humanHourlyRate = custo.humanHourlyRate
 
   const onSubmit = handleSubmit(
     async (formValues) => {
@@ -255,8 +261,12 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
         machineAssets: custo.machineLines,
         lightTools: custo.lightToolLines,
         humanTimeHours: custo.humanTimeHours,
-        humanProfile: formValues.humanProfile,
+        humanProfile: custo.humanProfile,
         humanHourlyRate: custo.humanHourlyRate,
+        operationalTimeHours: custo.operationalTimeHours,
+        creativeTimeHours: custo.creativeTimeHours,
+        operationalHourlyRate: custo.operationalHourlyRate,
+        creativeHourlyRate: custo.creativeHourlyRate,
         unitCost: custo.unitCost,
       }
       if (componente) {
@@ -605,38 +615,33 @@ export function ComponenteFormPage({ componente, isPackagingInicial = false }: C
               <h2 className="font-semibold text-gray-900 mb-4">Mão de obra</h2>
               <div className="space-y-4">
                 <div>
-                  <FieldLabel>Perfil</FieldLabel>
-                  <Controller
-                    control={control}
-                    name="humanProfile"
-                    render={({ field }) => (
-                      <SegmentedControl
-                        options={[
-                          { value: 'operational' as const, label: 'Operacional' },
-                          { value: 'creative' as const, label: 'Criativa' },
-                        ]}
-                        value={field.value}
-                        onChange={field.onChange}
-                      />
-                    )}
-                  />
-                  <FieldHint>
-                    Valor hora {values.humanProfile === 'creative' ? 'criativo' : 'operacional'}:{' '}
-                    {formatBRL(humanHourlyRate)}
-                  </FieldHint>
-                </div>
-                <div>
-                  <FieldLabel htmlFor="humanTimeMinutes">Tempo (minutos)</FieldLabel>
+                  <FieldLabel htmlFor="operationalTimeMinutes">Tempo operacional (minutos)</FieldLabel>
                   <Input
-                    id="humanTimeMinutes"
+                    id="operationalTimeMinutes"
                     type="number"
                     min="0"
                     step="1"
-                    error={!!errors.humanTimeMinutes}
-                    {...register('humanTimeMinutes')}
+                    error={!!errors.operationalTimeMinutes}
+                    {...register('operationalTimeMinutes')}
                   />
-                  {errors.humanTimeMinutes && (
-                    <FieldError>{errors.humanTimeMinutes.message}</FieldError>
+                  <FieldHint>Valor hora operacional: {formatBRL(custo.operationalHourlyRate)}</FieldHint>
+                  {errors.operationalTimeMinutes && (
+                    <FieldError>{errors.operationalTimeMinutes.message}</FieldError>
+                  )}
+                </div>
+                <div>
+                  <FieldLabel htmlFor="creativeTimeMinutes">Tempo criativo (minutos)</FieldLabel>
+                  <Input
+                    id="creativeTimeMinutes"
+                    type="number"
+                    min="0"
+                    step="1"
+                    error={!!errors.creativeTimeMinutes}
+                    {...register('creativeTimeMinutes')}
+                  />
+                  <FieldHint>Valor hora criativo: {formatBRL(custo.creativeHourlyRate)}</FieldHint>
+                  {errors.creativeTimeMinutes && (
+                    <FieldError>{errors.creativeTimeMinutes.message}</FieldError>
                   )}
                 </div>
               </div>

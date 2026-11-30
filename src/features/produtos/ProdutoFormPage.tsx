@@ -8,13 +8,13 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { CurrencyInput } from '../../components/ui/CurrencyInput'
-import { FieldError, FieldLabel, Input, Select } from '../../components/ui/Input'
+import { FieldError, FieldHint, FieldLabel, Input, Select } from '../../components/ui/Input'
 import { SelectSearchable } from '../../components/ui'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { PercentInput } from '../../components/ui/PercentInput'
-import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { productDirectCost } from '../../lib/calculations'
+import { blendedHourlyRate, dominantHumanProfile, productFinalHumanSplit, savedRateForProfile } from '../../lib/humanTime'
 import { hasFeeTiers } from '../../lib/marketplaceTiers'
 import { formatBRL, formatPercent } from '../../lib/format'
 import {
@@ -27,18 +27,13 @@ import {
   useSupplies,
   useHeavyAssets,
 } from '../../services/firestore'
-import type { HumanProfile, ProductCategory, ProductComponentLine, ProductLightToolLine, ProductMachineLine, ProductPackagingLine, ProductSupplyLine } from '../../types'
+import type { ProductCategory, ProductComponentLine, ProductLightToolLine, ProductMachineLine, ProductPackagingLine, ProductSupplyLine } from '../../types'
 import { categoriaDe } from './categoria'
 import { analisarLevesCompartilhados, hourlyRateForProfile, useProduct, useSettingsDoc } from './data'
 import { calcularQuebraDeCusto } from './costBreakdown'
 import { computePricing } from './pricing'
 import { productFormSchema, type ProductFormValues } from './schema'
 import { PricingBreakdown } from './components/PricingBreakdown'
-
-const profileOptions = [
-  { value: 'operational' as HumanProfile, label: 'Operacional' },
-  { value: 'creative' as HumanProfile, label: 'Criativa' },
-]
 
 const emptyDefaults: ProductFormValues = {
   name: '',
@@ -50,8 +45,8 @@ const emptyDefaults: ProductFormValues = {
   machineAssets: [],
   lightTools: [],
   // snapshots are populated on edit; create leaves them null
-  finalHumanTimeMinutes: 0,
-  finalHumanProfile: 'operational',
+  finalOperationalTimeMinutes: 0,
+  finalCreativeTimeMinutes: 0,
   profitMargin: null,
   marketplaceId: '',
   desiredNetValue: null,
@@ -170,8 +165,8 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
       packaging: product.packaging.map((l) => ({ componentId: l.componentId ?? l.supplyId, quantity: l.quantity, unitCostSnapshot: l.unitCostSnapshot })),
       machineAssets: (product.machineAssets ?? []).map((l) => ({ assetId: l.assetId, timeMinutes: l.timeMinutes, costPerHourSnapshot: l.costPerHourSnapshot })),
       lightTools: (product.lightTools ?? []).map((l) => ({ toolId: l.toolId, costSnapshot: l.costSnapshot })),
-      finalHumanTimeMinutes: Math.round(product.finalHumanTimeHours * 60),
-      finalHumanProfile: product.finalHumanProfile,
+      finalOperationalTimeMinutes: Math.round(productFinalHumanSplit(product).operationalHours * 60),
+      finalCreativeTimeMinutes: Math.round(productFinalHumanSplit(product).creativeHours * 60),
       profitMargin: product.profitMargin,
       marketplaceId: product.marketplaceId ?? '',
       desiredNetValue: product.desiredNetValue,
@@ -188,11 +183,16 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
 
   const values = watch()
 
-  // F1 (integridade histórica): na edição, o valor-hora salvo no produto é
-  // preservado; trocar o perfil de mão de obra resolve para as settings atuais.
-  const savedFinalHumanHourlyRate =
-    mode === 'edit' && product && values.finalHumanProfile === product.finalHumanProfile
-      ? (product.finalHumanHourlyRate ?? null)
+  // F1 (integridade histórica): na edição, os valores-hora salvos por perfil
+  // são preservados; documento legado tem um único valor-hora, do perfil
+  // gravado. Sem snapshot (criação/perfil novo) resolve para as settings.
+  const savedFinalOperationalRate =
+    mode === 'edit' && product
+      ? savedRateForProfile('operational', product.finalOperationalHourlyRate, product.finalHumanProfile, product.finalHumanHourlyRate)
+      : null
+  const savedFinalCreativeRate =
+    mode === 'edit' && product
+      ? savedRateForProfile('creative', product.finalCreativeHourlyRate, product.finalHumanProfile, product.finalHumanHourlyRate)
       : null
 
   // Cálculo ao vivo: F1 — snapshots salvos são PRESERVADOS na edição; linhas
@@ -232,12 +232,20 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
         toolId: l.toolId,
         costSnapshot: l.costSnapshot ?? lightToolsById.get(l.toolId)?.monthlyMaintenanceCost ?? 0,
       }))
-    const profile = values.finalHumanProfile ?? 'operational'
-    const settingsHourlyRate = hourlyRateForProfile(settings, profile)
-    // F1: valor-hora do acabamento — snapshot preservado na edição; fallback
-    // (criação/legado/troca de perfil) usa as settings atuais.
-    const hourlyRate = savedFinalHumanHourlyRate ?? settingsHourlyRate
-    const finalHumanTimeHours = (values.finalHumanTimeMinutes ?? 0) / 60
+    // F1: valor-hora por perfil — snapshot preservado na edição; fallback
+    // (criação/legado/perfil novo) usa as settings atuais.
+    const finalOperationalHourlyRate = savedFinalOperationalRate ?? hourlyRateForProfile(settings, 'operational')
+    const finalCreativeHourlyRate = savedFinalCreativeRate ?? hourlyRateForProfile(settings, 'creative')
+    const finalOperationalTimeHours = (values.finalOperationalTimeMinutes ?? 0) / 60
+    const finalCreativeTimeHours = (values.finalCreativeTimeMinutes ?? 0) / 60
+    const finalHumanTimeHours = finalOperationalTimeHours + finalCreativeTimeHours
+    const finalHumanCost =
+      finalOperationalTimeHours * finalOperationalHourlyRate +
+      finalCreativeTimeHours * finalCreativeHourlyRate
+    // Campos legados/compatibilidade: horas TOTAIS e valor-hora MESCLADO
+    // (mantém finalHumanTimeHours × finalHumanHourlyRate = finalHumanCost).
+    const finalHumanHourlyRate = blendedHourlyRate(finalHumanCost, finalHumanTimeHours, finalOperationalHourlyRate)
+    const finalHumanProfile = dominantHumanProfile(finalOperationalTimeHours, finalCreativeTimeHours)
     // Materiais leves compartilhados: contados 1× no produto (dedução das repetições).
     // Inclui os materiais leves adicionados diretamente ao produto.
     const sharedLightTools = analisarLevesCompartilhados(
@@ -254,7 +262,7 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
       machineAssets: machineLines,
       lightTools: directLightToolLines,
       finalHumanTimeHours,
-      finalHumanHourlyRate: hourlyRate,
+      finalHumanHourlyRate,
       lightToolDeduction: sharedLightTools.deduction,
     })
     const marketplace = marketplaces.find((m) => m.id === values.marketplaceId) ?? null
@@ -273,13 +281,13 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
       supplies: supplyLines,
       machineAssets: machineLines,
       lightTools: directLightToolLines,
-      finalHumanCost: finalHumanTimeHours * hourlyRate,
+      finalHumanCost,
       lightToolDeduction: sharedLightTools.deduction,
       componentsById,
     })
-    return { supplyLines, componentLines, packagingLines, machineLines, directLightToolLines, finalHumanTimeHours, finalHumanHourlyRate: hourlyRate, directCost, marketplace, pricing, sharedLightTools, breakdown }
+    return { supplyLines, componentLines, packagingLines, machineLines, directLightToolLines, finalHumanTimeHours, finalHumanHourlyRate, finalHumanProfile, finalOperationalTimeHours, finalCreativeTimeHours, finalOperationalHourlyRate, finalCreativeHourlyRate, finalHumanCost, directCost, marketplace, pricing, sharedLightTools, breakdown }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values, componentsById, lightToolsById, suppliesById, heavyAssetsById, settings, marketplaces, savedFinalHumanHourlyRate])
+  }, [values, componentsById, lightToolsById, suppliesById, heavyAssetsById, settings, marketplaces, savedFinalOperationalRate, savedFinalCreativeRate])
 
   const handleCancel = () => {
     if (isDirty) setDiscardOpen(true)
@@ -299,8 +307,12 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
         machineAssets: live.machineLines,
         lightTools: live.directLightToolLines,
         finalHumanTimeHours: live.finalHumanTimeHours,
-        finalHumanProfile: formValues.finalHumanProfile,
+        finalHumanProfile: live.finalHumanProfile,
         finalHumanHourlyRate: live.finalHumanHourlyRate,
+        finalOperationalTimeHours: live.finalOperationalTimeHours,
+        finalCreativeTimeHours: live.finalCreativeTimeHours,
+        finalOperationalHourlyRate: live.finalOperationalHourlyRate,
+        finalCreativeHourlyRate: live.finalCreativeHourlyRate,
         directCost: live.directCost,
         lightToolDeduction: live.sharedLightTools.deduction,
         profitMargin: formValues.profitMargin ?? 0,
@@ -874,29 +886,40 @@ function ProdutoFormPage({ mode }: ProdutoFormPageProps) {
                 </Card>
               )}
 
-              {/* Acabamento final — tempo humano */}
+              {/* Acabamento final — tempo humano (operacional + criativo) */}
               <Card>
                 <h3 className="font-semibold text-gray-900 mb-4">Acabamento final</h3>
-                <Controller
-                  control={control}
-                  name="finalHumanProfile"
-                  render={({ field }) => (
-                    <SegmentedControl options={profileOptions} value={field.value} onChange={field.onChange} />
-                  )}
-                />
-                <div className="mt-4">
-                  <FieldLabel htmlFor="finalHumanTimeMinutes">Tempo (minutos)</FieldLabel>
-                  <Input
-                    id="finalHumanTimeMinutes"
-                    type="number"
-                    step="any"
-                    min={0}
-                    error={!!errors.finalHumanTimeMinutes}
-                    {...register('finalHumanTimeMinutes', { valueAsNumber: true })}
-                  />
-                  {errors.finalHumanTimeMinutes && (
-                    <FieldError>{errors.finalHumanTimeMinutes.message}</FieldError>
-                  )}
+                <div className="space-y-4">
+                  <div>
+                    <FieldLabel htmlFor="finalOperationalTimeMinutes">Tempo operacional (minutos)</FieldLabel>
+                    <Input
+                      id="finalOperationalTimeMinutes"
+                      type="number"
+                      step="any"
+                      min={0}
+                      error={!!errors.finalOperationalTimeMinutes}
+                      {...register('finalOperationalTimeMinutes', { valueAsNumber: true })}
+                    />
+                    <FieldHint>Valor hora operacional: {formatBRL(live.finalOperationalHourlyRate)}</FieldHint>
+                    {errors.finalOperationalTimeMinutes && (
+                      <FieldError>{errors.finalOperationalTimeMinutes.message}</FieldError>
+                    )}
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="finalCreativeTimeMinutes">Tempo criativo (minutos)</FieldLabel>
+                    <Input
+                      id="finalCreativeTimeMinutes"
+                      type="number"
+                      step="any"
+                      min={0}
+                      error={!!errors.finalCreativeTimeMinutes}
+                      {...register('finalCreativeTimeMinutes', { valueAsNumber: true })}
+                    />
+                    <FieldHint>Valor hora criativo: {formatBRL(live.finalCreativeHourlyRate)}</FieldHint>
+                    {errors.finalCreativeTimeMinutes && (
+                      <FieldError>{errors.finalCreativeTimeMinutes.message}</FieldError>
+                    )}
+                  </div>
                 </div>
               </Card>
             </div>
