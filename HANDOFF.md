@@ -7,10 +7,11 @@ Use este arquivo para dar contexto ao iniciar um novo chat de ajustes no projeto
 - **Projeto:** PWA em React + Vite + TypeScript + Tailwind + Firebase/Firestore.
 - **Pasta local:** `C:\Users\Gabi\Documents\kimi\workspace\precificacao`
 - **Workspace ativo:** `th1su6PkVx9Gjwkdocqr` (Laeti Essentia)
-- **Login:** Google popup com allowlist de 4 e-mails; sem papéis.
-- **Deploy:** Firebase Hosting — `https://precificador-de-artesanato.web.app`
+- **Login:** Google popup com allowlist de 4 e-mails; sem papéis. Após o login → `/hub` (Hub Laeti).
+- **Deploy:** Firebase Hosting em 2 sites do mesmo projeto — `https://precificador-de-artesanato.web.app` e `https://hub-laeti.web.app`
 - **Comando de build:** `npm run build`
-- **Comando de deploy:** `firebase deploy --only hosting`
+- **Comando de deploy:** `firebase deploy --only hosting,firestore:rules` (publica nos 2 sites)
+- **Hub Laeti:** `/hub` seleciona Precificador (`/produtos...`) ou Eventos (`/eventos...`); item "Home" nas sidebars e logo clicável voltam ao hub.
 
 ## Regras de negócio
 
@@ -20,6 +21,15 @@ Use este arquivo para dar contexto ao iniciar um novo chat de ajustes no projeto
 - Marketplace e lógica de precificação **não devem ser alterados** sem confirmação explícita.
 - Documentos legados podem ter `machineAssets`, `lightTools` ou `supplies` ausentes; sempre usar `?? []`.
 - Build deve passar antes de qualquer deploy.
+
+## Módulo Eventos (integrado em 12/2026)
+
+- Código em `src/features/eventos/` (subpastas `tabela/`, `graficos/`, `categorias/`, `layout/`); rotas `/eventos*` com `EventosShell` próprio (sidebar Home/Eventos/Tabela/Gráficos).
+- Coleções Firestore próprias: `eventos` e `categorias` (sem workspaceId; regras pela allowlist).
+- Regras de negócio: transporte (uber=valor; passagem/ônibus=valor×qtd), alimentação ((valor÷comprada)×utilizado), ganhos como lançamentos (1 dia = 3 campos fixos; vários dias = por dia/forma), agregação por tipo no resumo; derivados nunca salvos (`calculations.ts`).
+- Import .xlsx aceita o template do app e a planilha legada "Ticket Médio" (linhas TOTAL ignoradas; dias consecutivos fundidos em evento multi-dia; categoria escolhida no diálogo; preview antes de gravar).
+- Gráficos: período (mês→ano/personalizado/todos) + categoria + agrupamento + 2 métricas com eixo duplo automático.
+- O projeto Firebase antigo `laeti-eventos` foi aposentado (sem dados); a pasta `aplicativos/eventos` ficou como histórico/protótipo.
 
 ## Mudanças recentes já deployadas
 
