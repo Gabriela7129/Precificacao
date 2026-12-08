@@ -11,12 +11,12 @@ const sizeClasses = {
  * Logo do app — único gradiente permitido no design system
  * (`bg-gradient-to-br from-rose-400 to-amber-300`).
  */
-export function Logo({ size = 'sm' }: { size?: keyof typeof sizeClasses }) {
+export function Logo({ size = 'sm', letter = 'P' }: { size?: keyof typeof sizeClasses; letter?: string }) {
   return (
     <div
       className={`bg-gradient-to-br from-rose-400 to-amber-300 flex items-center justify-center text-white font-bold shadow-sm ${sizeClasses[size]}`}
     >
-      P
+      {letter}
     </div>
   )
 }

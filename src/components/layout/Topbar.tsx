@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Logo } from '../ui/Logo'
 import { UserMenu } from './Sidebar'
 import { useWorkspaceStore } from '../../stores/workspaceStore'
@@ -8,7 +9,9 @@ export function Topbar() {
 
   return (
     <header className="lg:hidden h-14 bg-white border-b border-rose-200 flex items-center gap-2 px-4 sticky top-0 z-40">
-      <Logo size="xs" />
+      <Link to="/hub">
+        <Logo size="xs" />
+      </Link>
       <span className="font-bold text-gray-900 truncate flex-1">
         {activeWorkspace?.name ?? 'Precificador'}
       </span>

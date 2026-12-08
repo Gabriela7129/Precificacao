@@ -26,7 +26,7 @@ export function LoginPage() {
   // Já logado → segue para o app (a rota de origem, se houver).
   if (!loading && user) {
     const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
-    return <Navigate to={from ?? '/produtos'} replace />
+    return <Navigate to={from ?? '/hub'} replace />
   }
 
   const handleSignIn = async () => {

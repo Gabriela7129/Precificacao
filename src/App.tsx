@@ -17,12 +17,17 @@ import {
 } from './features/produtos'
 import { useAuthStore } from './stores/authStore'
 import { useWorkspaceStore } from './stores/workspaceStore'
+import { HubPage } from './pages/HubPage'
+import { EventosShell } from './features/eventos/layout/EventosShell'
+import { EventosPage, EventoNovoPage, EventoDetalhePage, EventoEditarPage } from './features/eventos'
+import { TabelaPage } from './features/eventos/tabela/TabelaPage'
+import { GraficosPage } from './features/eventos/graficos/GraficosPage'
 
 /** Raiz: manda para o app ou para o login conforme a sessão. */
 function RootRedirect() {
   const { user, loading } = useAuthStore()
   if (loading) return null
-  return <Navigate to={user ? '/produtos' : '/login'} replace />
+  return <Navigate to={user ? '/hub' : '/login'} replace />
 }
 
 export default function App() {
@@ -53,6 +58,16 @@ export default function App() {
         {/* Pública */}
         <Route path="/login" element={<LoginPage />} />
 
+        {/* Hub Laeti — seletor de aplicativos (somente auth) */}
+        <Route
+          path="/hub"
+          element={
+            <RequireAuth>
+              <HubPage />
+            </RequireAuth>
+          }
+        />
+
         {/* App (logado + workspace) */}
         <Route
           element={
@@ -76,6 +91,22 @@ export default function App() {
           <Route path="/produtos/novo" element={<ProdutoNovoPage />} />
           <Route path="/produtos/:id" element={<ProdutoDetalhePage />} />
           <Route path="/produtos/:id/editar" element={<ProdutoEditarPage />} />
+        </Route>
+
+        {/* Módulo Eventos (somente auth; coleções próprias, sem workspace) */}
+        <Route
+          element={
+            <RequireAuth>
+              <EventosShell />
+            </RequireAuth>
+          }
+        >
+          <Route path="/eventos" element={<EventosPage />} />
+          <Route path="/eventos/novo" element={<EventoNovoPage />} />
+          <Route path="/eventos/tabela" element={<TabelaPage />} />
+          <Route path="/eventos/graficos" element={<GraficosPage />} />
+          <Route path="/eventos/:id" element={<EventoDetalhePage />} />
+          <Route path="/eventos/:id/editar" element={<EventoEditarPage />} />
         </Route>
 
         {/* Fallback */}

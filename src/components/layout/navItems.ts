@@ -1,4 +1,4 @@
-import { Package, Scissors, Settings, Tag, Wrench, Zap, type LucideIcon } from 'lucide-react'
+import { Home, Package, Scissors, Settings, Tag, Wrench, Zap, type LucideIcon } from 'lucide-react'
 
 export interface NavItemDef {
   label: string
@@ -10,6 +10,7 @@ export interface NavItemDef {
 
 /** Ordem fixa dos itens de navegação (sem gestão de equipe). */
 export const NAV_ITEMS: NavItemDef[] = [
+  { label: 'Home', to: '/hub', icon: Home, matchPrefix: '/hub' },
   { label: 'Configurações', to: '/configuracoes', icon: Settings, matchPrefix: '/configuracoes' },
   { label: 'Materiais Leves', to: '/materiais-leves', icon: Scissors, matchPrefix: '/materiais-leves' },
   { label: 'Ativos Pesados', to: '/ativos-pesados', icon: Zap, matchPrefix: '/ativos-pesados' },

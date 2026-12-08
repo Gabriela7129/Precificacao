@@ -6,7 +6,10 @@ export function BottomNav() {
   const { pathname } = useLocation()
 
   return (
-    <nav className="lg:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-rose-200 z-40 grid grid-cols-6">
+    <nav
+      className="lg:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-rose-200 z-40 grid"
+      style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}
+    >
       {NAV_ITEMS.map((item) => {
         const active = pathname.startsWith(item.matchPrefix)
         const Icon = item.icon

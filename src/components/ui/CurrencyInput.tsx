@@ -10,6 +10,9 @@ export interface CurrencyInputProps {
   error?: boolean
   disabled?: boolean
   autoFocus?: boolean
+  /** Sobre fundo creme, usar fundo branco (ex.: linhas de lançamento). */
+  surface?: 'default' | 'white'
+  className?: string
 }
 
 const displayFormatter = new Intl.NumberFormat('pt-BR', {

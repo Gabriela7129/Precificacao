@@ -31,6 +31,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Módulo Eventos: coleções próprias do espaço compartilhado (sem workspaceId).
+    match /eventos/{docId} {
+      allow read, write: if isAllowedUser();
+    }
+
+    match /categorias/{docId} {
+      allow read, write: if isAllowedUser();
+    }
+
     match /workspaces/{workspaceId} {
       allow get: if isAllowedUser() && workspaceId == 'th1su6PkVx9Gjwkdocqr';
       allow list: if isAllowedUser();

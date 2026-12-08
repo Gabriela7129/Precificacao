@@ -42,6 +42,22 @@ export function formatDate(date: Date | string | { toDate: () => Date } | null |
   return dateFormatter.format(date.toDate())
 }
 
+/**
+ * Intervalo de datas para eventos de vários dias:
+ * - mesmo dia: "21/11/2026"
+ * - mesmo mês: "21–22/11/2026"
+ * - meses diferentes: "30/11/26–02/12/26"
+ * Recebe strings "AAAA-MM-DD".
+ */
+export function formatDateRange(start: string, end?: string | null): string {
+  if (!end || end === start) return formatDate(start)
+  const [sy, sm, sd] = start.split('-')
+  const [ey, em, ed] = end.split('-')
+  if (!sy || !ey || !sm || !em) return formatDate(start)
+  if (sy === ey && sm === em) return `${sd}–${ed}/${sm}/${sy}`
+  return `${sd}/${sm}/${sy.slice(2)}–${ed}/${em}/${ey.slice(2)}`
+}
+
 /** "20 min" / "1h30" */
 export function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} min`

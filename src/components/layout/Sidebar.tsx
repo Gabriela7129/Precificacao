@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { Logo } from '../ui/Logo'
 import { NAV_ITEMS } from './navItems'
@@ -67,8 +67,10 @@ export function Sidebar() {
   return (
     <aside className="hidden lg:flex w-64 bg-white border-r border-rose-200 flex-col flex-shrink-0">
       <div className="p-5 border-b border-rose-200 flex items-center gap-3">
-        <Logo size="sm" />
-        <span className="font-bold text-gray-900 truncate">{activeWorkspace?.name ?? 'Precificador'}</span>
+        <Link to="/hub" className="flex items-center gap-3 min-w-0">
+          <Logo size="sm" />
+          <span className="font-bold text-gray-900 truncate">{activeWorkspace?.name ?? 'Precificador'}</span>
+        </Link>
       </div>
       <nav className="flex-1 p-3 space-y-1">
         {NAV_ITEMS.map((item) => (

@@ -8,13 +8,15 @@ export interface ModalProps {
   children: ReactNode
   /** Rodapé opcional (botões de ação). */
   footer?: ReactNode
+  /** Painel mais largo (ex.: pré-validação de importação). */
+  wide?: boolean
 }
 
 /**
  * Modal canônico. Desktop: painel centrado `max-w-md`.
  * Mobile: bottom sheet (`rounded-t-3xl`). Fecha com Esc.
  */
-export function Modal({ open, onClose, title, children, footer }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, wide = false }: ModalProps) {
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -32,7 +34,7 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-3xl sm:rounded-3xl border border-rose-200 shadow-lg p-6 w-full max-w-md max-h-[90vh] overflow-y-auto"
+        className={`bg-white rounded-t-3xl sm:rounded-3xl border border-rose-200 shadow-lg p-6 w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-4">
