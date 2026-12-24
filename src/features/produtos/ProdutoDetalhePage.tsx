@@ -14,7 +14,7 @@ import { blendedHourlyRate, dominantHumanProfile, productFinalHumanSplit } from 
 import { hasFeeTiers } from '../../lib/marketplaceTiers'
 import { formatBRL, formatDate, formatMinutes, formatPercent } from '../../lib/format'
 import {
-  createProduct,
+  replaceProductVersion,
   updateProduct,
   useActiveWorkspaceId,
   useLightTools,
@@ -186,8 +186,7 @@ export function ProdutoDetalhePage() {
         desiredNetValue: product.desiredNetValue,
       })
 
-      await updateProduct(wsId, product.id, { isArchived: true })
-      const newId = await createProduct(wsId, {
+      const newId = await replaceProductVersion(wsId, product, {
         name: product.name,
         category: product.category ?? 'outros',
         supplies: newSupplyLines,
@@ -208,8 +207,6 @@ export function ProdutoDetalhePage() {
         marketplaceId: product.marketplaceId,
         desiredNetValue: product.desiredNetValue,
         salePrice: newPricing.salePrice,
-        version: product.version + 1,
-        isArchived: false,
       })
       toast.success(`Nova versão criada (v${product.version + 1})`)
       setReassessOpen(false)

@@ -32,6 +32,8 @@ import {
   doc,
   onSnapshot,
   query,
+  runTransaction,
+  Timestamp,
   serverTimestamp,
   updateDoc as fsUpdateDoc,
   where,
@@ -229,6 +231,46 @@ export const updateMarketplace = (wsId: string, id: string, data: Partial<Market
   updateDoc<Marketplace>(wsId, COLLECTIONS.marketplaces, id, data)
 export const deleteMarketplace = (wsId: string, id: string) =>
   deleteDoc(wsId, COLLECTIONS.marketplaces, id)
+
+type VersionSource = { id: string; version: number; updatedAt?: unknown }
+
+/** Só a versão ativa que originou o recálculo pode ser substituída. */
+async function replaceVersion(
+  workspaceId: string,
+  name: 'products' | 'semiFinishedComponents',
+  source: VersionSource,
+  data: object,
+): Promise<string> {
+  const previous = doc(db, name, source.id)
+  const next = doc(collectionRef(name))
+  return runTransaction(db, async (transaction) => {
+    const current = (await transaction.get(previous)).data()
+    if (!current || current.workspaceId !== workspaceId || current.isArchived ||
+        current.version !== source.version) {
+      throw new Error('Versão indisponível para reavaliação.')
+    }
+    // Documentos legados podem não ter updatedAt; edições usam serverTimestamp.
+    if (current.updatedAt !== source.updatedAt && !(current.updatedAt instanceof Timestamp &&
+        source.updatedAt instanceof Timestamp && current.updatedAt.isEqual(source.updatedAt))) {
+      throw new Error('Versão editada. Atualize antes de reavaliar.')
+    }
+    transaction.update(previous, { isArchived: true, updatedAt: serverTimestamp() })
+    transaction.set(next, {
+      ...data, workspaceId, version: current.version + 1, isArchived: false, createdAt: serverTimestamp(),
+    })
+    return next.id
+  })
+}
+
+type NextVersion<T> = Omit<T, 'workspaceId' | 'createdAt' | 'updatedAt' | 'version' | 'isArchived'>
+
+export const replaceComponentVersion = (
+  wsId: string, source: WithId<SemiFinishedComponent>, data: NextVersion<SemiFinishedComponent>,
+) => replaceVersion(wsId, COLLECTIONS.semiFinishedComponents, source, data)
+
+export const replaceProductVersion = (
+  wsId: string, source: WithId<Product>, data: NextVersion<Product>,
+) => replaceVersion(wsId, COLLECTIONS.products, source, data)
 
 export const createComponent = (wsId: string, data: Omit<SemiFinishedComponent, 'workspaceId'>) =>
   createDoc(wsId, COLLECTIONS.semiFinishedComponents, data)

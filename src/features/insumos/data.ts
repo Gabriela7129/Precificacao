@@ -3,10 +3,10 @@
  *
  * Complementa o contrato de `src/services/firestore.ts` com a operação
  * composta "registrar entrada de estoque" (atualiza insumo + cria
- * supplyEntry em batch atômico). Não edita `src/services/`.
+ * supplyEntry em transação). Não edita `src/services/`.
  */
 
-import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from '../../lib/firebase'
 import { weightedAverageCost } from '../../lib/calculations'
 import { COLLECTIONS } from '../../services/firestore'
@@ -27,7 +27,7 @@ export interface SupplyEntryResult {
 }
 
 /**
- * Registra uma entrada de estoque em batch atômico:
+ * Registra uma entrada de estoque em transação:
  * - recalcula o custo médio ponderado (fórmula de `src/lib/calculations.ts`)
  * - atualiza `currentStock`, `averageCost` e `totalStockValue` do insumo
  * - cria o documento em `supplyEntries`
@@ -38,34 +38,39 @@ export async function registerSupplyEntry(
   input: SupplyEntryInput,
 ): Promise<SupplyEntryResult> {
   const unitCost = input.totalValue / input.quantity
-  const newAverageCost = weightedAverageCost(
-    supply.currentStock,
-    supply.averageCost,
-    input.quantity,
-    input.totalValue,
-  )
-  const newStock = supply.currentStock + input.quantity
+  const ref = doc(db, COLLECTIONS.supplies, supply.id)
+  const entryRef = doc(collection(db, COLLECTIONS.supplyEntries))
+  return runTransaction(db, async (transaction) => {
+    const current = (await transaction.get(ref)).data()
+    if (!current || current.workspaceId !== workspaceId) throw new Error('Insumo indisponível.')
 
-  const batch = writeBatch(db)
-  batch.update(doc(db, COLLECTIONS.supplies, supply.id), {
-    currentStock: newStock,
-    averageCost: newAverageCost,
-    totalStockValue: newStock * newAverageCost,
-    updatedAt: serverTimestamp(),
-  })
-  batch.set(doc(collection(db, COLLECTIONS.supplyEntries)), {
-    workspaceId,
-    supplyId: supply.id,
-    quantity: input.quantity,
-    totalValue: input.totalValue,
-    unitCost,
-    date: input.date,
-    note: input.note,
-    createdAt: serverTimestamp(),
-  })
-  await batch.commit()
+    const newAverageCost = weightedAverageCost(
+      current.currentStock,
+      current.averageCost,
+      input.quantity,
+      input.totalValue,
+    )
+    const newStock = current.currentStock + input.quantity
 
-  return { unitCost, newAverageCost, newStock }
+    transaction.update(ref, {
+      currentStock: newStock,
+      averageCost: newAverageCost,
+      totalStockValue: newStock * newAverageCost,
+      updatedAt: serverTimestamp(),
+    })
+    transaction.set(entryRef, {
+      workspaceId,
+      supplyId: supply.id,
+      quantity: input.quantity,
+      totalValue: input.totalValue,
+      unitCost,
+      date: input.date,
+      note: input.note,
+      createdAt: serverTimestamp(),
+    })
+
+    return { unitCost, newAverageCost, newStock }
+  })
 }
 
 /** Data local de hoje como "yyyy-mm-dd" (fuso do usuário, não UTC). */

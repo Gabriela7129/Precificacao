@@ -9,7 +9,7 @@
 import {
   createComponent,
   deleteComponent,
-  updateComponent,
+  replaceComponentVersion,
   useHeavyAssets,
   useLightTools,
   useSettings,
@@ -288,8 +288,7 @@ export async function reavaliarComponente(
     settings,
   )
 
-  await updateComponent(wsId, atual.id, { isArchived: true })
-  return createComponent(wsId, {
+  return replaceComponentVersion(wsId, atual, {
     name: atual.name,
     isPackaging: atual.isPackaging ?? false,
     supplies: custo.lines,
@@ -303,8 +302,6 @@ export async function reavaliarComponente(
     operationalHourlyRate: custo.operationalHourlyRate,
     creativeHourlyRate: custo.creativeHourlyRate,
     unitCost: custo.unitCost,
-    version: atual.version + 1,
-    isArchived: false,
   })
 }
 

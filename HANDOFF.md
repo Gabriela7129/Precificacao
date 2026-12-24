@@ -13,6 +13,14 @@ Use este arquivo para dar contexto ao iniciar um novo chat de ajustes no projeto
 - **Comando de deploy:** `firebase deploy --only hosting,firestore:rules` (publica nos 2 sites)
 - **Hub Laeti:** `/hub` seleciona Precificador (`/produtos...`) ou Eventos (`/eventos...`); item "Home" nas sidebars e logo clicável voltam ao hub.
 
+## Integridade e recuperação (24/12/2026)
+
+- Entradas e reavaliações exigem conexão: transações releem a origem, repetem em conflito ou falham sem escrita parcial. Não substituir por dois saves ou por batch calculado com saldo da tela. Recarregar abas antigas após publicação. Não houve migração.
+- Auditoria apenas de metadados: `precificador-de-artesanato`, `(default)` Standard, `nam5`. Cloud Billing `billingEnabled=false`; Firestore Admin `backupSchedules` vazio e `locations/nam5/backups` vazio. PITR e proteção contra exclusão do banco desativados. Retenção de versões de 3600 s não equivale a backup. Não foram investigadas cópias externas.
+- **Sem backup gerenciado configurado.** [Backups](https://firebase.google.com/docs/firestore/backups), restauração e [PITR](https://firebase.google.com/docs/firestore/pricing) exigem faturamento. Não alterar plano, exportar dados pessoais ou restaurar produção. Proteção de exclusão do banco inteiro não protege documentos; decidir separadamente. Para liberar proteção gerenciada, aprovar antes orçamento, acesso, periodicidade e retenção.
+- Ensaio sem rede: dois estados independentes de `@firestore-emulator/server@0.3.15` em memória (`demo-laeti`). Criar insumo, entrada, componente e duas versões de produto fictícios via `writeV1Document`; serializar nomes e campos de `toV1DocumentObject` em JSON; confirmar destino vazio, importar nele e comparar `toJSON()` integralmente. Cinco documentos iguais, inclusive referências, custo e flags. Não valida todos os tipos, regras ou backup nativo. Emulador oficial local respondeu HTTP 503 e gRPC falhou; repetir exportação/importação oficial em ambiente isolado funcional com dados sintéticos.
+- Em incidente: interromper gravações, registrar horário UTC e escopo, verificar imediatamente versões disponíveis e cópias. Com autorização e backup disponível, restaurar **somente em banco novo isolado**, sem clientes ou automações de produção; validar contagens, IDs, referências, saldos, histórico, snapshots e versões ativas, além das regras antes de qualquer acesso. Comparar alterações posteriores ao ponto recuperado. Qualquer retorno à produção exige aprovação independente, plano de reversão e conferência posterior.
+
 ## Regras de negócio
 
 - Custo de insumo = valor total pago ÷ quantidade inicial.
