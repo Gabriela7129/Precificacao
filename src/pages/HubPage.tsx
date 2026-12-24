@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, Tag } from 'lucide-react'
+import { history, overdue } from '../features/backup/history'
+import { CalendarDays, ShieldCheck, Tag } from 'lucide-react'
 import { Logo } from '../components/ui/Logo'
 import { UserMenu } from '../components/layout/Sidebar'
 
@@ -43,6 +44,17 @@ export function HubPage() {
             <p className="text-sm text-gray-500 mt-1">Gastos e ganhos dos seus eventos</p>
           </button>
         </div>
+
+        <button type="button" onClick={() => navigate('/backup')}
+          className="mt-6 w-full flex items-center gap-4 text-left bg-white p-5 rounded-3xl border border-rose-200 shadow-sm hover:shadow-md transition">
+          <ShieldCheck className="shrink-0 text-rose-500" />
+          <span>
+            <span className="block font-semibold text-gray-900">Segurança e Backup</span>
+            {overdue(history()) ? (
+              <span className="block text-sm text-amber-800">Backup semanal pendente: nenhuma cópia dos últimos 7 dias conferida neste dispositivo.</span>
+            ) : <span className="block text-sm text-gray-500">Cópia recente conferida neste dispositivo.</span>}
+          </span>
+        </button>
 
         <div className="mt-10 max-w-xs mx-auto bg-white rounded-2xl border border-rose-200 p-3">
           <UserMenu />

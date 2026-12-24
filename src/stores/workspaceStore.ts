@@ -4,7 +4,8 @@ import { db } from '../lib/firebase'
 import type { WithId, Workspace } from '../types'
 
 /** ID fixo do workspace único compartilhado por todos os usuários autorizados. */
-export const FIXED_WORKSPACE_ID = 'th1su6PkVx9Gjwkdocqr'
+import { FIXED_WORKSPACE_ID } from '../lib/workspace'
+export { FIXED_WORKSPACE_ID }
 
 interface WorkspaceState {
   /** Workspace único do app. */

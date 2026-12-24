@@ -17,6 +17,7 @@ import {
 } from './features/produtos'
 import { useAuthStore } from './stores/authStore'
 import { useWorkspaceStore } from './stores/workspaceStore'
+import { BackupPage } from './features/backup/BackupPage'
 import { HubPage } from './pages/HubPage'
 import { EventosShell } from './features/eventos/layout/EventosShell'
 import { EventosPage, EventoNovoPage, EventoDetalhePage, EventoEditarPage } from './features/eventos'
@@ -67,6 +68,8 @@ export default function App() {
             </RequireAuth>
           }
         />
+
+        <Route path="/backup" element={<RequireAuth><BackupPage /></RequireAuth>} />
 
         {/* App (logado + workspace) */}
         <Route
